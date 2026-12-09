@@ -60,15 +60,19 @@
 	"stderr=serial,vidconsole\0" \
 	"stdin=serial,usbkbd\0" \
 	"autoload=off\0" \
-	"scriptaddr=0x43500000\0" \
+	"scriptaddr=0x4C200000\0" \
+	"pxefile_addr_r=0x4C300000\0" \
 	"kernel_addr_r=" __stringify(CONFIG_SYS_LOAD_ADDR) "\0" \
 	"bsp_script=boot.scr\0" \
 	"image=Image\0" \
-	"splashimage=0x50000000\0" \
 	SERIAL_CONSOLE "\0" \
-	"fdt_addr_r=0x43000000\0"			\
-	"fdto_addr_r=0x43800000\0"			\
-	"fdt_addr=0x43000000\0"			\
+	"fdt_addr_r=0x4C000000\0"			\
+	"fdtoverlay_addr_r=0x4C100000\0"		\
+	"fdto_addr_r=0x4C100000\0"			\
+	"fdt_addr=0x4C000000\0"			\
+	"kernel_comp_addr_r=0x4C400000\0"		\
+	"kernel_comp_size=0x3C00000\0"		\
+	"ramdisk_addr_r=0x50000000\0"		\
 	"boot_fdt=try\0" \
 	"fdt_high=0xffffffffffffffff\0"		\
 	"boot_fit=no\0" \

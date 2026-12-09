@@ -33,6 +33,10 @@
 #include "ddr/ddr.h"
 #include "common/eeprom.h"
 #include "cmd.h"
+#if defined(CONFIG_SHIELD_AB_SLOTS) && !defined(CONFIG_SPL_BUILD)
+#include "boot_menu.h"
+#include "partitions.h"
+#endif
 #ifdef CONFIG_SHIELD_MAC
 #include <dm.h>
 #include <i2c.h>
@@ -413,6 +417,11 @@ int board_late_init(void)
 #endif
 
 	do_pbb_restore();
+
+#if defined(CONFIG_SHIELD_AB_SLOTS) && !defined(CONFIG_SPL_BUILD)
+	/* Shield OpenWrt: slot A/B boot menu; sets bootcmd. */
+	ucm_bootmenu_show();
+#endif
 	return 0;
 }
 

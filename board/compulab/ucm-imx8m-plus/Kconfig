@@ -58,6 +58,18 @@ config SHIELD_UBUNTU
 	  forced boot0 env partition in board/compulab/common/mmc.c. Without it
 	  those are CompuLab's, which Shield OpenWrt builds use.
 
+config SHIELD_AB_SLOTS
+	bool "Shield OpenWrt: A/B slot boot menu and boot.scr boot (ucm_bootmenu_show)"
+	depends on WEBUI_FAILSAFE && CMD_BOOTMENU
+	default n
+	help
+	  Ported from OpenWrt's u-boot-kform 001-003. board_late_init sets
+	  bootmenu_0..4, distro_bootpart, devtype, devnum, ext4load and
+	  bootcmd="run ext4load; source 0x43000000" on every boot, so Ubuntu
+	  must not enable it. Also changes cmd/bootmenu.c and common/menu.c:
+	  choosing the U-Boot console deletes bootcmd, menu_show returns 0,
+	  titles gain a newline.
+
 config SHIELD_MAC_TEST_IGNORE_MAC0
 	bool "Shield: treat EEPROM MAC0 as erased (test only)"
 	depends on SHIELD_MAC

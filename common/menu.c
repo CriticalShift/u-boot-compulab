@@ -468,6 +468,8 @@ enum bootmenu_key bootmenu_autoboot_loop(struct bootmenu_data *menu,
 			break;
 		}
 
+		if (IS_ENABLED(CONFIG_SHIELD_AB_SLOTS))
+			printf("\x1b[2K\r"); /* Clear entire line */
 		if (menu->delay < 0)
 			break;
 

@@ -117,12 +117,21 @@ static char *bootmenu_choice_entry(void *data)
 			iter = menu->first;
 			for (i = 0; i < menu->active; ++i)
 				iter = iter->next;
+			/* Shield OpenWrt: choosing U-Boot console clears bootcmd */
+			if (IS_ENABLED(CONFIG_SHIELD_AB_SLOTS) &&
+			    !IS_ENABLED(CONFIG_BOOTMENU_DISABLE_UBOOT_CONSOLE)) {
+				if (iter->next == NULL)
+					run_command("env delete bootcmd", 0);
+			}
 			return iter->key;
 		case BKEY_QUIT:
 			/* Quit by choosing the last entry - U-Boot console */
 			iter = menu->first;
 			while (iter->next)
 				iter = iter->next;
+			/* Shield OpenWrt: U-Boot console clears bootcmd */
+			if (IS_ENABLED(CONFIG_SHIELD_AB_SLOTS))
+				run_command("env delete bootcmd", 0);
 			return iter->key;
 		default:
 			break;
@@ -369,9 +378,11 @@ static struct bootmenu_data *bootmenu_create(int delay)
 
 		/* Add Quit entry if entering U-Boot console is disabled */
 		if (!IS_ENABLED(CONFIG_BOOTMENU_DISABLE_UBOOT_CONSOLE))
-			entry->title = strdup("U-Boot console");
+			entry->title = strdup(IS_ENABLED(CONFIG_SHIELD_AB_SLOTS) ?
+					      "U-Boot console\n" : "U-Boot console");
 		else
-			entry->title = strdup("Quit");
+			entry->title = strdup(IS_ENABLED(CONFIG_SHIELD_AB_SLOTS) ?
+					      "Quit\n" : "Quit");
 
 		if (!entry->title) {
 			free(entry);
@@ -614,7 +625,11 @@ int menu_show(int bootdelay)
 		}
 	}
 
-	return -1; /* -1 - abort boot and run monitor code */
+	/*
+	 * 0 - abort boot for the eMMC load (Shield OpenWrt, CONFIG_SHIELD_AB_SLOTS)
+	 * -1 - abort boot and run monitor code
+	 */
+	return IS_ENABLED(CONFIG_SHIELD_AB_SLOTS) ? 0 : -1;
 }
 #endif
 

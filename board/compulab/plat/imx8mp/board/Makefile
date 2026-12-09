@@ -7,3 +7,9 @@ obj-y += efi_capsule.o
 ifndef CONFIG_SPL_BUILD
 obj-y += cmd.o
 endif
+
+# Shield OpenWrt A/B slots and boot menu; U-Boot proper only.
+ifndef CONFIG_SPL_BUILD
+obj-$(CONFIG_SHIELD_AB_SLOTS) += boot_menu.o
+obj-$(CONFIG_SHIELD_AB_SLOTS) += partitions.o
+endif

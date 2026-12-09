@@ -73,6 +73,11 @@
 	"kernel_comp_addr_r=0x4C400000\0"		\
 	"kernel_comp_size=0x3C00000\0"		\
 	"ramdisk_addr_r=0x50000000\0"		\
+	"shield_env_init=if test -z \"${shield_env_saved}\"; then " \
+		"setenv shield_env_saved 1; saveenv; fi\0" \
+	"altbootcmd=part uuid mmc 2:2 distro_bootpart_uuid; " \
+		"sysboot mmc 2:2 any ${scriptaddr} /boot/extlinux/fallback.conf; " \
+		"run distro_bootcmd; reset\0" \
 	"boot_fdt=try\0" \
 	"fdt_high=0xffffffffffffffff\0"		\
 	"boot_fit=no\0" \

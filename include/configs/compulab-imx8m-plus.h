@@ -49,6 +49,37 @@
 #define CL_DEPLOY_CMD \
 	"cl-deploy=setenv boot_opt init=/usr/local/bin/cl-init; run bsp_bootcmd;\0"
 
+/*
+ * Address map and boot-policy env. Shield Ubuntu (CONFIG_SHIELD_UBUNTU): a
+ * non-overlapping map clear of the kernel (0x40400000 + image_size, up to
+ * 0x43B40000) and below the OP-TEE carve-out at 0x56000000, plus the
+ * shield_env_init/altbootcmd boot-limit policy. Otherwise CompuLab's map.
+ */
+#if IS_ENABLED(CONFIG_SHIELD_UBUNTU)
+#define SHIELD_ADDR_ENV \
+	"scriptaddr=0x4C200000\0" \
+	"pxefile_addr_r=0x4C300000\0" \
+	"fdt_addr_r=0x4C000000\0" \
+	"fdtoverlay_addr_r=0x4C100000\0" \
+	"fdto_addr_r=0x4C100000\0" \
+	"fdt_addr=0x4C000000\0" \
+	"kernel_comp_addr_r=0x4C400000\0" \
+	"kernel_comp_size=0x3C00000\0" \
+	"ramdisk_addr_r=0x50000000\0" \
+	"shield_env_init=if test -z \"${shield_env_saved}\"; then " \
+		"setenv shield_env_saved 1; saveenv; fi\0" \
+	"altbootcmd=part uuid mmc 2:2 distro_bootpart_uuid; " \
+		"sysboot mmc 2:2 any ${scriptaddr} /boot/extlinux/fallback.conf; " \
+		"run distro_bootcmd; reset\0"
+#else
+#define SHIELD_ADDR_ENV \
+	"scriptaddr=0x43500000\0" \
+	"splashimage=0x50000000\0" \
+	"fdt_addr_r=0x43000000\0" \
+	"fdto_addr_r=0x43800000\0" \
+	"fdt_addr=0x43000000\0"
+#endif
+
 /* Initial environment variables */
 #define CFG_EXTRA_ENV_SETTINGS		\
 	CL_DEPLOY_CMD \
@@ -60,24 +91,11 @@
 	"stderr=serial,vidconsole\0" \
 	"stdin=serial,usbkbd\0" \
 	"autoload=off\0" \
-	"scriptaddr=0x4C200000\0" \
-	"pxefile_addr_r=0x4C300000\0" \
 	"kernel_addr_r=" __stringify(CONFIG_SYS_LOAD_ADDR) "\0" \
 	"bsp_script=boot.scr\0" \
 	"image=Image\0" \
 	SERIAL_CONSOLE "\0" \
-	"fdt_addr_r=0x4C000000\0"			\
-	"fdtoverlay_addr_r=0x4C100000\0"		\
-	"fdto_addr_r=0x4C100000\0"			\
-	"fdt_addr=0x4C000000\0"			\
-	"kernel_comp_addr_r=0x4C400000\0"		\
-	"kernel_comp_size=0x3C00000\0"		\
-	"ramdisk_addr_r=0x50000000\0"		\
-	"shield_env_init=if test -z \"${shield_env_saved}\"; then " \
-		"setenv shield_env_saved 1; saveenv; fi\0" \
-	"altbootcmd=part uuid mmc 2:2 distro_bootpart_uuid; " \
-		"sysboot mmc 2:2 any ${scriptaddr} /boot/extlinux/fallback.conf; " \
-		"run distro_bootcmd; reset\0" \
+	SHIELD_ADDR_ENV \
 	"boot_fdt=try\0" \
 	"fdt_high=0xffffffffffffffff\0"		\
 	"boot_fit=no\0" \

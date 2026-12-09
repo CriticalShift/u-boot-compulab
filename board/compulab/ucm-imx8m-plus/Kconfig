@@ -49,6 +49,15 @@ config SHIELD_MAC
 	  any Ethernet probe, derive a blank one from the other, and put both
 	  in the env.
 
+config SHIELD_UBUNTU
+	bool "Shield: Ubuntu boot policy (env in boot0, bootcount, extlinux address map)"
+	default n
+	help
+	  Selected by configs/shield-ubuntu.config. Gates the Ubuntu default env
+	  text and address map in include/configs/compulab-imx8m-plus.h and the
+	  forced boot0 env partition in board/compulab/common/mmc.c. Without it
+	  those are CompuLab's, which Shield OpenWrt builds use.
+
 config SHIELD_MAC_TEST_IGNORE_MAC0
 	bool "Shield: treat EEPROM MAC0 as erased (test only)"
 	depends on SHIELD_MAC

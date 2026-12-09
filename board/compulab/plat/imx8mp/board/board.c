@@ -33,6 +33,12 @@
 #include "ddr/ddr.h"
 #include "common/eeprom.h"
 #include "cmd.h"
+#ifdef CONFIG_SHIELD_MAC
+#include <dm.h>
+#include <i2c.h>
+#include <net.h>
+#include "shield_mac.h"
+#endif
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -310,6 +316,77 @@ int board_init(void)
 	return 0;
 }
 
+#ifdef CONFIG_SHIELD_MAC
+/*
+ * Read EEPROM bytes MAC_ADDR_OFFSET..+11 (MAC0 at 4, MAC1 at 10) directly:
+ * cl_eeprom_read_n_mac_addr() would replace a blank field with a random
+ * address. Returns 0 or a negative errno; mac0/mac1 are valid only on 0.
+ */
+static int shield_eeprom_read_macs(unsigned char *mac0, unsigned char *mac1)
+{
+	struct udevice *dev;
+	unsigned char buf[12];
+	int ret;
+
+	ret = i2c_get_chip_for_busnum(CONFIG_SYS_I2C_EEPROM_BUS,
+				      CONFIG_SYS_I2C_EEPROM_ADDR, 1, &dev);
+	if (ret)
+		return ret;
+	ret = dm_i2c_read(dev, MAC_ADDR_OFFSET, buf, sizeof(buf));
+	if (ret)
+		return ret;
+	shield_mac_copy(mac0, buf);
+	shield_mac_copy(mac1, buf + 6);
+#ifdef CONFIG_SHIELD_MAC_TEST_IGNORE_MAC0
+	/* test only: a fresh SoM has an erased field */
+	memset(mac0, 0xff, 6);
+#endif
+	return 0;
+}
+
+/* Computed once in board_late_init; imx_get_mac_from_fuse returns the same. */
+static unsigned char shield_lan[6], shield_wan[6];
+static int shield_mac_ready;
+
+static void shield_mac_late_init(void)
+{
+	unsigned char mac0[6], mac1[6], rnd[6];
+	unsigned char lan_shown[6], wan_shown[6];
+	unsigned char env_lan[6], env_wan[6];
+	enum shield_mac_src lan_src, wan_src, lan_shown_src, wan_shown_src;
+	int ret, set_lan, set_wan;
+
+	ret = shield_eeprom_read_macs(mac0, mac1);
+	if (ret) {
+		printf("Shield MAC: EEPROM read failed (%d), env not set\n", ret);
+		return;
+	}
+
+	net_random_ethaddr(rnd);
+	shield_mac_select(1, mac0, mac1, rnd, shield_lan, shield_wan,
+			  &lan_src, &wan_src);
+	shield_mac_ready = 1;
+
+	if (lan_src == SHIELD_MAC_RANDOM)
+		printf("Shield MAC: EEPROM MACs blank, using random addresses\n");
+
+	set_lan = shield_mac_keep_or_set(shield_lan, lan_src,
+			eth_env_get_enetaddr("ethaddr", env_lan) ? env_lan : NULL,
+			lan_shown, &lan_shown_src);
+	set_wan = shield_mac_keep_or_set(shield_wan, wan_src,
+			eth_env_get_enetaddr("eth1addr", env_wan) ? env_wan : NULL,
+			wan_shown, &wan_shown_src);
+	if (set_lan)
+		eth_env_set_enetaddr("ethaddr", shield_lan);
+	if (set_wan)
+		eth_env_set_enetaddr("eth1addr", shield_wan);
+
+	printf("Shield MAC: eth0 %pM (%s), eth1 %pM (%s)\n",
+	       lan_shown, shield_mac_src_name(lan_shown_src),
+	       wan_shown, shield_mac_src_name(wan_shown_src));
+}
+#endif /* CONFIG_SHIELD_MAC */
+
 int board_late_init(void)
 {
 #ifdef CONFIG_ENV_IS_IN_MMC
@@ -330,6 +407,10 @@ int board_late_init(void)
 	env_set("dram_subset", "d1d8");
 #endif
 	board_vendor_late_init();
+
+#ifdef CONFIG_SHIELD_MAC
+	shield_mac_late_init();
+#endif
 
 	do_pbb_restore();
 	return 0;
@@ -465,6 +546,20 @@ static int mx8_rgmii_rework(struct phy_device *phydev)
 #include "../../common/eeprom.h"
 void imx_get_mac_from_fuse(int dev_id, unsigned char *mac)
 {
+#ifdef CONFIG_SHIELD_MAC
+	if (shield_mac_ready) {
+		/* same values board_late_init chose (no mismatch warning) */
+		shield_mac_copy(mac, dev_id == 0 ? shield_lan : shield_wan);
+		return;
+	}
+	/*
+	 * The EEPROM read failed in board_late_init: keep today's behaviour,
+	 * and give nothing random (which would be saved) if that fails too.
+	 */
+	if (cl_eeprom_read_n_mac_addr(mac, dev_id, CONFIG_SYS_I2C_EEPROM_BUS))
+		memset(mac, 0, 6);
+	return;
+#endif
 	cl_eeprom_read_n_mac_addr(mac, dev_id, CONFIG_SYS_I2C_EEPROM_BUS);
 	debug("%s: MAC%d: %02x.%02x.%02x.%02x.%02x.%02x\n",
 	      __func__, dev_id, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);

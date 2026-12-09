@@ -41,6 +41,22 @@ config SBEV_UCMIMX8PLUS
 	bool "CompuLab SBEV-UCMIMX8PLUS Support"
 	default n
 
+config SHIELD_MAC
+	bool "Shield: set ethaddr/eth1addr from the SoM EEPROM in board_late_init"
+	default n
+	help
+	  Read MAC0 (LAN, FEC) and MAC1 (WAN, EQOS) from the SoM EEPROM before
+	  any Ethernet probe, derive a blank one from the other, and put both
+	  in the env.
+
+config SHIELD_MAC_TEST_IGNORE_MAC0
+	bool "Shield: treat EEPROM MAC0 as erased (test only)"
+	depends on SHIELD_MAC
+	default n
+	help
+	  Test only: board_late_init sees MAC0 as all 0xff, as on a fresh SoM,
+	  so the LAN address is derived. Never enable in a release.
+
 config COMPULAB_DEBUG_UART4
 	bool "System Debug UART4"
 	default n

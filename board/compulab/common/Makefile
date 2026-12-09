@@ -21,3 +21,11 @@ obj-$(CONFIG_SMC911X)		+= omap3_smc911x.o
 ifndef CONFIG_SPL_BUILD
 obj-y += fake_backlight.o
 endif
+
+# Shield web failsafe (System Recovery Mode) and ucmupgrade; U-Boot proper only.
+ifndef CONFIG_SPL_BUILD
+obj-$(CONFIG_WEBUI_FAILSAFE) += failsafe.o
+obj-$(CONFIG_WEBUI_FAILSAFE) += upgrade_helper.o
+obj-$(CONFIG_WEBUI_FAILSAFE) += load_data.o
+obj-$(CONFIG_WEBUI_FAILSAFE) += cmd_ucmupgrade.o
+endif

@@ -220,9 +220,10 @@
 };
 
 &fec {
-	phy-reset-gpios = <&gpio4 24 GPIO_ACTIVE_LOW>;
-	phy-reset-duration = <15>;
-	phy-reset-post-delay = <100>;
+	/* Shield: the VSC8531 reset is GPIO4_21; GPIO4_24 is its MDINT. */
+	phy-reset-gpios = <&gpio4 21 GPIO_ACTIVE_LOW>;
+	phy-reset-duration = <10>;
+	phy-reset-post-delay = <16>;
 };
 
 &lcdif1 {

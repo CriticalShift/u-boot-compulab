@@ -70,7 +70,10 @@
 		"setenv shield_env_saved 1; saveenv; fi\0" \
 	"altbootcmd=part uuid mmc 2:2 distro_bootpart_uuid; " \
 		"sysboot mmc 2:2 any ${scriptaddr} /boot/extlinux/fallback.conf; " \
-		"run distro_bootcmd; reset\0"
+		"run distro_bootcmd; reset\0" \
+	"menucmd=bootmenu\0" \
+	"bootmenu_delay=-1\0" \
+	"bootmenu_0=Enter Failsafe Mode=httpd\0"
 #else
 #define SHIELD_ADDR_ENV \
 	"scriptaddr=0x43500000\0" \

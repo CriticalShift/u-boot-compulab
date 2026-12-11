@@ -73,7 +73,7 @@
 		"run distro_bootcmd; reset\0" \
 	"menucmd=bootmenu\0" \
 	"bootmenu_delay=-1\0" \
-	"bootmenu_0=Enter Failsafe Mode=httpd\0"
+	"bootmenu_0=Boot recovery=shieldrecovery\0"
 #else
 #define SHIELD_ADDR_ENV \
 	"scriptaddr=0x43500000\0" \

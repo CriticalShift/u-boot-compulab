@@ -35,9 +35,10 @@ int board_mmc_get_env_dev(int devno)
 	return env_dev;
 }
 
-#if IS_ENABLED(CONFIG_SHIELD_UBUNTU)
-/* Shield Ubuntu: the env lives in the eMMC boot partition
- * CONFIG_SYS_MMC_ENV_PART (boot0). No capability test and no env override: a
+#if IS_ENABLED(CONFIG_SHIELD_UBUNTU) || IS_ENABLED(CONFIG_SHIELD_AB_SLOTS)
+/* Shield (both products): the env lives in the eMMC boot partition
+ * CONFIG_SYS_MMC_ENV_PART (2: boot1; boot0 holds the bootloader and is
+ * write protected on a normal boot). No capability test and no env override: a
  * card without that partition makes mmc_select_hwpart() fail and env load/save
  * abort. */
 uint mmc_get_env_part(struct mmc *mmc)
@@ -47,8 +48,7 @@ uint mmc_get_env_part(struct mmc *mmc)
 }
 #else
 /* CompuLab's selection: the eMMC boot partition the board boots from, unless
- * the env variable env_part overrides it. Shield OpenWrt keeps its env where
- * it ships it (boot0 on units the kform flasher wrote). */
+ * the env variable env_part overrides it. Not used by the Shield products. */
 static int _mmc_get_env_part(struct mmc *mmc)
 {
 	const ulong user_env_part = env_get_hex("env_part", ULONG_MAX);

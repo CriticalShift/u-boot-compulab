@@ -50,13 +50,14 @@ config SHIELD_MAC
 	  in the env.
 
 config SHIELD_UBUNTU
-	bool "Shield: Ubuntu boot policy (env in boot0, bootcount, extlinux address map)"
+	bool "Shield: Ubuntu boot policy (env in boot1, bootcount, extlinux address map)"
 	default n
 	help
 	  Selected by configs/shield-ubuntu.config. Gates the Ubuntu default env
-	  text and address map in include/configs/compulab-imx8m-plus.h and the
-	  forced boot0 env partition in board/compulab/common/mmc.c. Without it
-	  those are CompuLab's, which Shield OpenWrt builds use.
+	  text and address map in include/configs/compulab-imx8m-plus.h. Without
+	  it those are CompuLab's, which Shield OpenWrt builds use. The forced
+	  boot1 env partition in board/compulab/common/mmc.c applies to this and
+	  to SHIELD_AB_SLOTS.
 
 config SHIELD_AB_SLOTS
 	bool "Shield OpenWrt: A/B slot boot menu and boot.scr boot (ucm_bootmenu_show)"

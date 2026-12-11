@@ -117,7 +117,7 @@ void ucm_bootmenu_show(void)
 	env_set("bootmenu_0", bm_item0);
 	env_set("bootmenu_1", bm_item1);
 	env_set("bootmenu_2", bm_item2);
-	env_set("bootmenu_3", "Enter Failsafe Mode=httpd; env delete bootcmd;");
+	env_set("bootmenu_3", "Boot recovery=shieldrecovery");
 	env_set("bootmenu_4", "Reset board=reset");
 
 	ucm_bm_set_boot_env();

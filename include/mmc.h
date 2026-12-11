@@ -1057,6 +1057,9 @@ int mmc_boot_wp_single_partition(struct mmc *mmc, int partition);
  */
 int mmc_wp_group_sectors(struct mmc *mmc, u64 *sectors);
 
+/* CMD6 SWITCH of one EXT_CSD byte (also in drivers/mmc/mmc_private.h) */
+int mmc_switch(struct mmc *mmc, u8 set, u8 index, u8 value);
+
 /**
  * mmc_user_pwr_wp() - power-on write protect the user area from LBA 0
  *

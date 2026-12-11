@@ -95,6 +95,8 @@ struct bd_info;
 #define MMC_CMD_SET_RELATIVE_ADDR	3
 #define MMC_CMD_SET_DSR			4
 #define MMC_CMD_SWITCH			6
+#define MMC_CMD_SET_WRITE_PROT		28
+#define MMC_CMD_SEND_WRITE_PROT_TYPE	31
 #define MMC_CMD_SELECT_CARD		7
 #define MMC_CMD_SEND_EXT_CSD		8
 #define MMC_CMD_SEND_CSD		9
@@ -230,6 +232,7 @@ static inline bool mmc_is_tuning_cmd(uint cmdidx)
 #define EXT_CSD_BOOT_WP_STATUS		174	/* R */
 #define EXT_CSD_ERASE_GROUP_DEF		175	/* R/W */
 #define EXT_CSD_BOOT_BUS_WIDTH		177
+#define EXT_CSD_BOOT_CONFIG_PROT	178	/* R/W & R/W/C_P */
 #define EXT_CSD_PART_CONF		179	/* R/W */
 #define EXT_CSD_BUS_WIDTH		183	/* R/W */
 #define EXT_CSD_STROBE_SUPPORT		184	/* R/W */
@@ -311,6 +314,11 @@ static inline bool mmc_is_tuning_cmd(uint cmdidx)
 #define EXT_CSD_BOOT_WP_B_SEC_WP_SEL	(0x80)	/* enable partition selector */
 #define EXT_CSD_BOOT_WP_B_PWR_WP_SEC_SEL (0x02)	/* partition selector to protect */
 #define EXT_CSD_BOOT_WP_B_PWR_WP_EN	(0x01)	/* power-on write-protect */
+#define EXT_CSD_BOOT_WP_B_PERM_WP_DIS	(0x10)	/* write-once: no permanent boot WP */
+#define EXT_CSD_BOOT_CONFIG_PROT_PWR	(0x01)	/* PWR_BOOT_CONFIG_PROT, until reset */
+#define EXT_CSD_US_PWR_WP_EN		(0x01)	/* USER_WP: CMD28 sets power-on WP */
+#define EXT_CSD_US_PERM_WP_EN		(0x04)	/* USER_WP: CMD28 sets PERMANENT WP */
+#define EXT_CSD_US_WP_KEEP		(0xD0)	/* USER_WP write-once *_DIS bits: kept */
 
 #define EXT_CSD_WR_DATA_REL_USR		(1 << 0)	/* user data area WR_REL */
 #define EXT_CSD_WR_DATA_REL_GP(x)	(1 << ((x)+1))	/* GP part (x+1) WR_REL */
@@ -1036,6 +1044,34 @@ int mmc_boot_wp(struct mmc *mmc);
  * @return 0 for success
  */
 int mmc_boot_wp_single_partition(struct mmc *mmc, int partition);
+
+/**
+ * mmc_wp_group_sectors() - size of one write-protect group in 512-byte sectors
+ *
+ * Reads EXT_CSD (HC_WP_GRP_SIZE * HC_ERASE_GRP_SIZE * 512 KiB), setting
+ * ERASE_GROUP_DEF first if it is still 0.
+ *
+ * @mmc: the mmc device
+ * @sectors: returns the group size
+ * Return: 0 for success
+ */
+int mmc_wp_group_sectors(struct mmc *mmc, u64 *sectors);
+
+/**
+ * mmc_user_pwr_wp() - power-on write protect the user area from LBA 0
+ *
+ * Protects every write-protect group in [0, end_lba) until the next reset,
+ * with CMD28 under USER_WP.US_PWR_WP_EN, the sequence of mmc-utils
+ * "writeprotect user set pwron". Never sets a permanent bit: it refuses if
+ * USER_WP reads US_PERM_WP_EN, because CMD28 would then protect permanently.
+ *
+ * @mmc: the mmc device, hardware partition 0 selected
+ * @end_lba: exclusive end, a multiple of the group size
+ * @groups: returns the number of groups in the range
+ * @newly: returns how many groups this call protected (0: already active)
+ * Return: 0 for success, -ve on error (the range may be partly protected)
+ */
+int mmc_user_pwr_wp(struct mmc *mmc, u64 end_lba, u64 *groups, u64 *newly);
 
 static inline enum dma_data_direction mmc_get_dma_dir(struct mmc_data *data)
 {

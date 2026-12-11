@@ -896,6 +896,156 @@ int mmc_boot_wp_single_partition(struct mmc *mmc, int partition)
 	return ret;
 }
 
+#if defined(CONFIG_SHIELD_RECOVERY) && !defined(CONFIG_SPL_BUILD)
+int mmc_wp_group_sectors(struct mmc *mmc, u64 *sectors)
+{
+	ALLOC_CACHE_ALIGN_BUFFER(u8, ext_csd, MMC_MAX_BLOCK_LEN);
+	int err;
+
+	err = mmc_send_ext_csd(mmc, ext_csd);
+	if (err)
+		return err;
+	if (!ext_csd[EXT_CSD_ERASE_GROUP_DEF]) {
+		err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
+				 EXT_CSD_ERASE_GROUP_DEF, 1);
+		if (err)
+			return err;
+		err = mmc_send_ext_csd(mmc, ext_csd);
+		if (err)
+			return err;
+	}
+	*sectors = 1024ULL * ext_csd[EXT_CSD_HC_WP_GRP_SIZE] *
+		   ext_csd[EXT_CSD_HC_ERASE_GRP_SIZE];
+	return *sectors ? 0 : -EINVAL;
+}
+
+static uint mmc_wp_arg(struct mmc *mmc, u64 lba)
+{
+	return mmc->high_capacity ? (uint)lba : (uint)(lba * mmc->read_bl_len);
+}
+
+/* CMD31: the protection type of the 32 groups starting at the group of lba */
+static int mmc_wp_types(struct mmc *mmc, u64 lba, u8 *types)
+{
+	ALLOC_CACHE_ALIGN_BUFFER(u8, buf, 8);
+	struct mmc_cmd cmd = { };
+	struct mmc_data data = { };
+	int err, k;
+
+	cmd.cmdidx = MMC_CMD_SEND_WRITE_PROT_TYPE;
+	cmd.resp_type = MMC_RSP_R1;
+	cmd.cmdarg = mmc_wp_arg(mmc, lba);
+	data.dest = (char *)buf;
+	data.blocks = 1;
+	data.blocksize = 8;
+	data.flags = MMC_DATA_READ;
+	err = mmc_send_cmd(mmc, &cmd, &data);
+	if (err)
+		return err;
+	/* group 0 is the low two bits of the last byte */
+	for (k = 0; k < 32; k++)
+		types[k] = (buf[7 - k / 4] >> ((k % 4) * 2)) & 3;
+	return 0;
+}
+
+static int mmc_wp_set_group(struct mmc *mmc, u64 lba)
+{
+	struct mmc_cmd cmd = { };
+	int err;
+
+	cmd.cmdidx = MMC_CMD_SET_WRITE_PROT;
+	cmd.resp_type = MMC_RSP_R1b;
+	cmd.cmdarg = mmc_wp_arg(mmc, lba);
+	err = mmc_send_cmd(mmc, &cmd, NULL);
+	if (err)
+		return err;
+	if (cmd.response[0] & MMC_STATUS_MASK) {
+		pr_err("CMD28 status error 0x%08x at LBA %llu\n",
+		       cmd.response[0], (unsigned long long)lba);
+		return -EIO;
+	}
+	return mmc_poll_for_busy(mmc, 1000);
+}
+
+int mmc_user_pwr_wp(struct mmc *mmc, u64 end_lba, u64 *groups, u64 *newly)
+{
+	ALLOC_CACHE_ALIGN_BUFFER(u8, ext_csd, MMC_MAX_BLOCK_LEN);
+	u8 types[32], orig, v;
+	u64 g, lba, base;
+	int err, k, ret = 0;
+
+	*groups = 0;
+	*newly = 0;
+	err = mmc_wp_group_sectors(mmc, &g);
+	if (err)
+		return err;
+	if (!end_lba || end_lba % g)
+		return -EINVAL;
+	*groups = end_lba / g;
+
+	err = mmc_send_ext_csd(mmc, ext_csd);
+	if (err)
+		return err;
+	orig = ext_csd[EXT_CSD_USER_WP];
+	if (orig & EXT_CSD_US_PERM_WP_EN)
+		return -EPERM;
+
+	/* Power-on protection only: the write-once *_DIS bits are kept. */
+	v = (orig & EXT_CSD_US_WP_KEEP) | EXT_CSD_US_PWR_WP_EN;
+	err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL, EXT_CSD_USER_WP, v);
+	if (err)
+		return err;
+	err = mmc_send_ext_csd(mmc, ext_csd);
+	if (err)
+		return err;
+	if (ext_csd[EXT_CSD_USER_WP] & EXT_CSD_US_PERM_WP_EN)
+		return -EPERM;
+
+	for (base = 0; base < end_lba && !ret; base += 32 * g) {
+		err = mmc_wp_types(mmc, base, types);
+		if (err) {
+			ret = err;
+			break;
+		}
+		for (k = 0; k < 32; k++) {
+			lba = base + (u64)k * g;
+			if (lba >= end_lba)
+				break;
+			if (types[k] >= 2)	/* power-on or permanent */
+				continue;
+			err = mmc_wp_set_group(mmc, lba);
+			if (err) {
+				ret = err;
+				break;
+			}
+			(*newly)++;
+		}
+	}
+
+	/* Restore USER_WP (no PWR_WP_EN left behind), then verify with CMD31. */
+	err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL, EXT_CSD_USER_WP,
+			 orig & EXT_CSD_US_WP_KEEP);
+	if (!ret)
+		ret = err;
+	if (ret)
+		return ret;
+
+	for (base = 0; base < end_lba; base += 32 * g) {
+		err = mmc_wp_types(mmc, base, types);
+		if (err)
+			return err;
+		for (k = 0; k < 32; k++) {
+			lba = base + (u64)k * g;
+			if (lba >= end_lba)
+				break;
+			if (types[k] < 2)
+				return -EIO;
+		}
+	}
+	return 0;
+}
+#endif
+
 #if !CONFIG_IS_ENABLED(MMC_TINY)
 static int mmc_set_card_speed(struct mmc *mmc, enum bus_mode mode,
 			      bool hsdowngrade)

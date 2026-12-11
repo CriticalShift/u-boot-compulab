@@ -60,7 +60,7 @@ config SHIELD_UBUNTU
 
 config SHIELD_AB_SLOTS
 	bool "Shield OpenWrt: A/B slot boot menu and boot.scr boot (ucm_bootmenu_show)"
-	depends on WEBUI_FAILSAFE && CMD_BOOTMENU
+	depends on CMD_BOOTMENU
 	default n
 	help
 	  Ported from OpenWrt's u-boot-kform 001-003. board_late_init sets
@@ -69,6 +69,40 @@ config SHIELD_AB_SLOTS
 	  must not enable it. Also changes cmd/bootmenu.c and common/menu.c:
 	  choosing the U-Boot console deletes bootcmd, menu_show returns 0,
 	  titles gain a newline.
+
+config SHIELD_RECOVERY
+	bool "Shield: user button, recovery boot and eMMC write protection"
+	select LAST_STAGE_INIT
+	select BUTTON
+	select BUTTON_GPIO
+	select LED
+	select LED_GPIO
+	default n
+	help
+	  In last_stage_init, before the env's boot commands run: read the user
+	  button; when it is held (or the env flag shield_recovery_once is set
+	  by the "shieldrecovery" command) boot a recovery FIT from
+	  SHIELD_RECOVERY_PART, otherwise set eMMC power-on write protection on
+	  boot0, on the user-area groups from LBA 0 through the SHIELD_WP_PARTS
+	  partitions, and on the boot configuration. Skipped on USB/SDP boot.
+
+config SHIELD_RECOVERY_PART
+	string "Shield: partition that holds the recovery FIT"
+	depends on SHIELD_RECOVERY
+	default "recovery"
+
+config SHIELD_WP_PARTS
+	string "Shield: partitions the user-area write protection covers"
+	depends on SHIELD_RECOVERY
+	default "recovery factory cidata"
+	help
+	  Space separated GPT names. The protected range is LBA 0 to the end of
+	  the last of them, rounded up to the eMMC write-protect group size.
+
+config SHIELD_HOLD_LEDS
+	string "Shield: LEDs lit while the user button is held at power-on"
+	depends on SHIELD_RECOVERY
+	default "status shield-user shield-wan shield-wifi shield-eth shield-battery shield-system"
 
 config SHIELD_MAC_TEST_IGNORE_MAC0
 	bool "Shield: treat EEPROM MAC0 as erased (test only)"

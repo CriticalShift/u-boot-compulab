@@ -5,8 +5,64 @@
 #include "imx8mp-sec-def.h"
 #include "imx8mp-u-boot.dtsi"
 #include "compulab-imx8mp-binman.dtsi"
+#include <dt-bindings/gpio/gpio.h>
 
 / {
+	/*
+	 * Shield user button (GPIO5_IO04, active low, internal pull-up), as in
+	 * kernel/dts/shield/shield-user-button.dtsi. The parent has no label:
+	 * the button uclass probes only labelled children, and the child needs
+	 * linux,code to probe.
+	 */
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_shield_button>;
+
+		user-button {
+			label = "user_button";
+			gpios = <&gpio5 4 GPIO_ACTIVE_LOW>;
+			linux,code = <0x100>;
+		};
+	};
+
+	/*
+	 * Shield front LEDs as plain GPIOs (Linux drives them as pwm-gpio, a
+	 * GPIO toggled in software). No default-state: U-Boot probes them only
+	 * when the recovery code asks for them (the user button is held), so
+	 * every other boot leaves the pads alone until Linux, as before.
+	 */
+	shield-leds {
+		compatible = "gpio-leds";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_shield_leds>;
+
+		shield-user {
+			label = "shield-user";
+			gpios = <&gpio4 30 GPIO_ACTIVE_HIGH>;
+		};
+		shield-wan {
+			label = "shield-wan";
+			gpios = <&gpio5 0 GPIO_ACTIVE_HIGH>;
+		};
+		shield-wifi {
+			label = "shield-wifi";
+			gpios = <&gpio4 31 GPIO_ACTIVE_HIGH>;
+		};
+		shield-eth {
+			label = "shield-eth";
+			gpios = <&gpio1 1 GPIO_ACTIVE_HIGH>;
+		};
+		shield-battery {
+			label = "shield-battery";
+			gpios = <&gpio4 22 GPIO_ACTIVE_HIGH>;
+		};
+		shield-system {
+			label = "shield-system";
+			gpios = <&gpio5 3 GPIO_ACTIVE_LOW>;
+		};
+	};
+
 	wdt-reboot {
 		compatible = "wdt-reboot";
 		wdt = <&wdog1>;
@@ -62,6 +118,25 @@
 			    RDC_MEM_REGION 39 M4_DDR_START M4_DDR_END MEM_D0D1_ACCESS
 			    0x0      0x0            0x0  0x0 0x0
 			  >;
+	};
+};
+
+&iomuxc {
+	pinctrl_shield_button: shieldbuttongrp {
+		fsl,pins = <
+			MX8MP_IOMUXC_SPDIF_RX__GPIO5_IO04	0x140
+		>;
+	};
+
+	pinctrl_shield_leds: shieldledsgrp {
+		fsl,pins = <
+			MX8MP_IOMUXC_SAI3_RXD__GPIO4_IO30	0x04
+			MX8MP_IOMUXC_SAI3_TXC__GPIO5_IO00	0x04
+			MX8MP_IOMUXC_SAI3_TXFS__GPIO4_IO31	0x04
+			MX8MP_IOMUXC_GPIO1_IO01__GPIO1_IO01	0x04
+			MX8MP_IOMUXC_SAI2_RXC__GPIO4_IO22	0x04
+			MX8MP_IOMUXC_SPDIF_TX__GPIO5_IO03	0x04
+		>;
 	};
 };
 

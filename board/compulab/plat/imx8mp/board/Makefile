@@ -13,3 +13,8 @@ ifndef CONFIG_SPL_BUILD
 obj-$(CONFIG_SHIELD_AB_SLOTS) += boot_menu.o
 obj-$(CONFIG_SHIELD_AB_SLOTS) += partitions.o
 endif
+
+# Shield user button, recovery boot and eMMC write protection; U-Boot proper only.
+ifndef CONFIG_SPL_BUILD
+obj-$(CONFIG_SHIELD_RECOVERY) += shield_recovery.o
+endif

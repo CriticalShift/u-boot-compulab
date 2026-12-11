@@ -210,7 +210,8 @@ static void do_pbb_function(char *name, const char *cvalue, unsigned int offset,
         if (flag)
             printf("%s[%d] = 0x%x\n","SNVS_LP Control Register LPCR",offset,value);
     } else {
-        value = simple_strtoul(cvalue, NULL, 10);
+        /* a 2-bit field; the env value is root-writable (L-pr-3) */
+        value = simple_strtoul(cvalue, NULL, 10) & 3;
         _value = readl(SNVS_LP);
         _value &= ~(3 << offset);
         _value |= (value << offset);

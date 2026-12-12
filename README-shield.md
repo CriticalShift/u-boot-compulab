@@ -28,9 +28,9 @@ The base is CompuLab's `u-boot-compulab_v2023.04` at `4c9fce9`
   - the FEC PHY reset on GPIO4_21;
   - LAN and WAN MACs from the SoM EEPROM (`CONFIG_SHIELD_MAC`; shield-ubuntu
     decision 0004).
-- The user button, a recovery boot and eMMC write protection
+- The user button and a recovery boot
   (`CONFIG_SHIELD_RECOVERY`, shield-ubuntu #246 and decision 0005); see
-  "Recovery and write protection" below. The web failsafe ("System Recovery
+  "Recovery boot" below. The web failsafe ("System Recovery
   Mode", `failsafe/`, `net/ucm_httpd.c`, `net/ucm_tcp.c`) is no longer
   enabled by either product: no `CONFIG_WEBUI_FAILSAFE`, and no static
   192.168.4.2.
@@ -71,7 +71,7 @@ make olddefconfig
 - The full build, including the firmware that `flash.bin` needs, is in
   shield-ubuntu `boot/Taskfile.yml`.
 
-## Recovery and write protection
+## Recovery boot
 
 `CONFIG_SHIELD_RECOVERY` adds `last_stage_init`
 (`board/compulab/plat/imx8mp/board/shield_recovery.c`), which runs once per
@@ -99,17 +99,14 @@ boot, after the env is loaded and before `main_loop`, so before any env text
   at the hand-over. A blank or bad FIT, or a `bootm` that returns, prints
   `Shield: no recovery image in <part>` or `Shield: recovery boot failed,
   booting normally` and takes the normal path.
-- **Write protection** (normal path only). Before any env text runs: boot0
-  (BOOT_WP 0x81, boot1 stays writable), the user area from LBA 0 through the
-  last partition of `CONFIG_SHIELD_WP_PARTS` rounded up to the write-protect
-  group (`mmc_user_pwr_wp()`, CMD28 under USER_WP.US_PWR_WP_EN, power-on only),
-  and PWR_BOOT_CONFIG_PROT. All clear on every reset. The permanent bits are
-  never written. A failure prints `Shield: write protection failed: <what>` and
-  the boot goes on.
+- **No write protection.** The eMMC is not write protected by this branch:
+  that is shield-ubuntu #257. Its code (`mmc_user_pwr_wp`, the BOOT_WP and
+  boot-config writes) is in this branch's history for #257 and was removed again
+  here. The env in boot1 and the partition layout prepare for it.
 - **Env** is in eMMC boot1 (`CONFIG_SYS_MMC_ENV_PART=2`, offsets 0x3F0000 and
   0x3F4000) for both products; `CONFIG_SYS_BOOTM_LEN` is 0x6000000.
-- `shield_recovery.h` holds the decision and the range as pure functions;
-  shield-ubuntu `boot/tests/shield-recovery-test.c` is their host test.
+- `shield_recovery.h` holds the decision as a pure function;
+  shield-ubuntu `boot/tests/shield-recovery-test.c` is its host test.
 
 ## Changing it
 

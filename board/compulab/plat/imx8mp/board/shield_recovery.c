@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0+
 /*
- * Shield: user button, recovery boot and eMMC write protection.
+ * Shield: user button and recovery boot.
  *
  * last_stage_init runs once per boot after the env is loaded and before
  * main_loop, so before any env text (bootcmd, preboot) runs. See
@@ -52,124 +52,6 @@ static struct mmc *shield_mmc(void)
 static int shield_select_user_area(void)
 {
 	return blk_select_hwpart_devnum(UCLASS_MMC, SHIELD_MMC_DEV, 0);
-}
-
-static int shield_boot0_wp_active(struct mmc *mmc)
-{
-	ALLOC_CACHE_ALIGN_BUFFER(u8, ext_csd, MMC_MAX_BLOCK_LEN);
-
-	if (!mmc || mmc_send_ext_csd(mmc, ext_csd))
-		return 0;
-	return (ext_csd[EXT_CSD_BOOT_WP_STATUS] & 3) == 1;
-}
-
-/* The GPT's partitions, for the range (names are copied: info is reused). */
-static int shield_read_parts(struct blk_desc *bd, struct shield_part *parts,
-			     char names[][PART_NAME_LEN + 1])
-{
-	struct disk_partition info;
-	int i, n = 0;
-
-	for (i = 1; i <= SHIELD_MAXPARTS && n < SHIELD_MAXPARTS; i++) {
-		if (part_get_info(bd, i, &info))
-			continue;
-		strlcpy(names[n], (char *)info.name, PART_NAME_LEN + 1);
-		parts[n].name = names[n];
-		parts[n].start = info.start;
-		parts[n].size = info.size;
-		n++;
-	}
-	return n;
-}
-
-/*
- * Set the protection (D-5). Every failure is printed and the boot goes on.
- * Returns nothing: the boot never stops here.
- */
-static void shield_apply_wp(struct mmc *mmc)
-{
-	ALLOC_CACHE_ALIGN_BUFFER(u8, ext_csd, MMC_MAX_BLOCK_LEN);
-	struct shield_part parts[SHIELD_MAXPARTS];
-	char names[SHIELD_MAXPARTS][PART_NAME_LEN + 1];
-	u64 g, end = 0, groups = 0, newly = 0;
-	int boot0_new = 0, cfg_new = 0, failed = 0, nparts, rc;
-	struct blk_desc *bd;
-	u8 v;
-
-	if (!mmc) {
-		puts("Shield: write protection failed: no eMMC\n");
-		return;
-	}
-	if (mmc_send_ext_csd(mmc, ext_csd)) {
-		puts("Shield: write protection failed: cannot read EXT_CSD\n");
-		return;
-	}
-
-	/* boot0 (BOOT_WP 0x81: power-on, boot0 only; boot1 keeps the env) */
-	if ((ext_csd[EXT_CSD_BOOT_WP_STATUS] & 3) != 1) {
-		v = (ext_csd[EXT_CSD_BOOT_WP] & EXT_CSD_BOOT_WP_B_PERM_WP_DIS) |
-		    EXT_CSD_BOOT_WP_B_SEC_WP_SEL | EXT_CSD_BOOT_WP_B_PWR_WP_EN;
-		if (mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL, EXT_CSD_BOOT_WP, v) ||
-		    mmc_send_ext_csd(mmc, ext_csd) ||
-		    (ext_csd[EXT_CSD_BOOT_WP_STATUS] & 3) != 1) {
-			puts("Shield: write protection failed: boot0\n");
-			failed = 1;
-		} else {
-			boot0_new = 1;
-		}
-	}
-
-	/* user area from LBA 0 through the last SHIELD_WP_PARTS partition */
-	if (shield_select_user_area()) {
-		puts("Shield: write protection failed: cannot select the user area\n");
-		failed = 1;
-	} else if (mmc_wp_group_sectors(mmc, &g)) {
-		puts("Shield: write protection failed: write-protect group size\n");
-		failed = 1;
-	} else {
-		bd = mmc_get_blk_desc(mmc);
-		nparts = shield_read_parts(bd, parts, names);
-		rc = shield_wp_range(parts, nparts, CONFIG_SHIELD_WP_PARTS, g, &end);
-		if (rc == SHIELD_RANGE_NO_NAME || rc == SHIELD_RANGE_BAD) {
-			printf("Shield: write protection failed: partitions \"%s\" not all in the GPT\n",
-			       CONFIG_SHIELD_WP_PARTS);
-			failed = 1;
-		} else {
-			if (rc == SHIELD_RANGE_OVERLAP)
-				printf("Shield: warning: a partition starts inside the last protected group, range rounded down to LBA %llu\n",
-				       (unsigned long long)end);
-			rc = end ? mmc_user_pwr_wp(mmc, end, &groups, &newly) : -EINVAL;
-			if (rc) {
-				printf("Shield: write protection failed: user area (%d)\n", rc);
-				failed = 1;
-			}
-		}
-	}
-
-	/* PWR_BOOT_CONFIG_PROT, keeping the other bits; last (freezes boot config) */
-	if (mmc_send_ext_csd(mmc, ext_csd)) {
-		puts("Shield: write protection failed: cannot read EXT_CSD\n");
-		failed = 1;
-	} else if (!(ext_csd[EXT_CSD_BOOT_CONFIG_PROT] & EXT_CSD_BOOT_CONFIG_PROT_PWR)) {
-		v = ext_csd[EXT_CSD_BOOT_CONFIG_PROT] | EXT_CSD_BOOT_CONFIG_PROT_PWR;
-		if (mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL, EXT_CSD_BOOT_CONFIG_PROT, v) ||
-		    mmc_send_ext_csd(mmc, ext_csd) ||
-		    !(ext_csd[EXT_CSD_BOOT_CONFIG_PROT] & EXT_CSD_BOOT_CONFIG_PROT_PWR)) {
-			puts("Shield: write protection failed: boot config\n");
-			failed = 1;
-		} else {
-			cfg_new = 1;
-		}
-	}
-
-	if (failed)
-		return;
-	if (boot0_new || cfg_new || newly)
-		printf("Shield: write protection set (boot0, user 0-%llu in %llu groups, boot config)\n",
-		       (unsigned long long)(end - 1), (unsigned long long)groups);
-	else
-		printf("Shield: write protection already active (boot0, user 0-%llu in %llu groups)\n",
-		       (unsigned long long)(end - 1), (unsigned long long)groups);
 }
 
 /* ---- button and LEDs ---- */
@@ -350,19 +232,12 @@ none:
 int last_stage_init(void)
 {
 	struct shield_choice c;
-	struct mmc *mmc = NULL;
-	int button, flag, wp_active = 0, leds_on = 0, total;
+	int button, flag, leds_on = 0, total;
 
 	if (is_usb_boot()) {
-		puts("Shield: USB boot, recovery and write protection skipped\n");
-		mmc = shield_mmc();
-		if (shield_boot0_wp_active(mmc))
-			puts("Shield: USB boot with write protection active\n");
+		puts("Shield: USB boot, recovery skipped\n");
 		return 0;
 	}
-
-	mmc = shield_mmc();
-	wp_active = shield_boot0_wp_active(mmc);
 
 	button = shield_button_held();
 	if (button) {
@@ -377,19 +252,17 @@ int last_stage_init(void)
 	}
 
 	flag = env_get_yesno(SHIELD_RECOVERY_FLAG) > 0;
-	c = shield_boot_choice(button, flag, wp_active, 1);
+	c = shield_boot_choice(button, flag, 1);
 	if (c.clear_flag) {
 		int save_ok;
 
 		env_set(SHIELD_RECOVERY_FLAG, NULL);
 		save_ok = !env_save();
 		if (!save_ok)
-			c = shield_boot_choice(button, flag, wp_active, 0);
+			c = shield_boot_choice(button, flag, 0);
 	}
 
-	if (c.why == SHIELD_WHY_WP_ACTIVE)
-		puts("Shield: protection still active after reset, booting normally\n");
-	else if (c.why == SHIELD_WHY_SAVE_FAILED)
+	if (c.why == SHIELD_WHY_SAVE_FAILED)
 		puts("Shield: cannot clear recovery flag, booting normally\n");
 
 	if (c.action == SHIELD_ACT_RECOVERY) {
@@ -398,8 +271,6 @@ int last_stage_init(void)
 	}
 	if (leds_on)
 		shield_hold_leds_off();
-
-	shield_apply_wp(mmc);
 	return 0;
 }
 

@@ -72,7 +72,7 @@ config SHIELD_AB_SLOTS
 	  titles gain a newline.
 
 config SHIELD_RECOVERY
-	bool "Shield: user button, recovery boot and eMMC write protection"
+	bool "Shield: user button and recovery boot"
 	select LAST_STAGE_INIT
 	select BUTTON
 	select BUTTON_GPIO
@@ -83,22 +83,13 @@ config SHIELD_RECOVERY
 	  In last_stage_init, before the env's boot commands run: read the user
 	  button; when it is held (or the env flag shield_recovery_once is set
 	  by the "shieldrecovery" command) boot a recovery FIT from
-	  SHIELD_RECOVERY_PART, otherwise set eMMC power-on write protection on
-	  boot0, on the user-area groups from LBA 0 through the SHIELD_WP_PARTS
-	  partitions, and on the boot configuration. Skipped on USB/SDP boot.
+	  SHIELD_RECOVERY_PART, otherwise boot normally. Skipped on USB/SDP
+	  boot. eMMC write protection is not part of this (shield-ubuntu #257).
 
 config SHIELD_RECOVERY_PART
 	string "Shield: partition that holds the recovery FIT"
 	depends on SHIELD_RECOVERY
 	default "recovery"
-
-config SHIELD_WP_PARTS
-	string "Shield: partitions the user-area write protection covers"
-	depends on SHIELD_RECOVERY
-	default "recovery factory cidata"
-	help
-	  Space separated GPT names. The protected range is LBA 0 to the end of
-	  the last of them, rounded up to the eMMC write-protect group size.
 
 config SHIELD_HOLD_LEDS
 	string "Shield: LEDs lit while the user button is held at power-on"

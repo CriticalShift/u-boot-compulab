@@ -128,14 +128,20 @@
 		>;
 	};
 
+	/*
+	 * 0x40000004 is the Linux pad value 0x04 plus IMX_PAD_SION (mux bit 4):
+	 * the input path stays on, so the bank PSR shows the level actually on
+	 * the pad and the hold-LED read-back can tell an unmuxed pad. Linux
+	 * re-muxes the pads without SION when its pwm-gpio drivers probe.
+	 */
 	pinctrl_shield_leds: shieldledsgrp {
 		fsl,pins = <
-			MX8MP_IOMUXC_SAI3_RXD__GPIO4_IO30	0x04
-			MX8MP_IOMUXC_SAI3_TXC__GPIO5_IO00	0x04
-			MX8MP_IOMUXC_SAI3_TXFS__GPIO4_IO31	0x04
-			MX8MP_IOMUXC_GPIO1_IO01__GPIO1_IO01	0x04
-			MX8MP_IOMUXC_SAI2_RXC__GPIO4_IO22	0x04
-			MX8MP_IOMUXC_SPDIF_TX__GPIO5_IO03	0x04
+			MX8MP_IOMUXC_SAI3_RXD__GPIO4_IO30	0x40000004
+			MX8MP_IOMUXC_SAI3_TXC__GPIO5_IO00	0x40000004
+			MX8MP_IOMUXC_SAI3_TXFS__GPIO4_IO31	0x40000004
+			MX8MP_IOMUXC_GPIO1_IO01__GPIO1_IO01	0x40000004
+			MX8MP_IOMUXC_SAI2_RXC__GPIO4_IO22	0x40000004
+			MX8MP_IOMUXC_SPDIF_TX__GPIO5_IO03	0x40000004
 		>;
 	};
 };

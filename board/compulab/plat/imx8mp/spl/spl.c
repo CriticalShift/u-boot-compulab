@@ -35,6 +35,7 @@
 #include <linux/delay.h>
 
 #include "ddr/ddr.h"
+#include "shield_som_dram.h"
 #include <serial.h>
 
 DECLARE_GLOBAL_DATA_PTR;
@@ -278,6 +279,67 @@ int board_fit_config_name_match(const char *name)
 }
 #endif
 
+#ifdef CONFIG_SHIELD_SOM_DRAM_CHECK
+int cl_eeprom_read_som_options_spl(unsigned char *buf);
+
+#if defined(CONFIG_DRAM_D2)
+# define SHIELD_THIS_DRAM	SHIELD_DRAM_D2
+#elif defined(CONFIG_DRAM_D4)
+# define SHIELD_THIS_DRAM	SHIELD_DRAM_D4
+#elif defined(CONFIG_DRAM_D1D8)
+# define SHIELD_THIS_DRAM	SHIELD_DRAM_D1D8
+#else
+# error "SHIELD_SOM_DRAM_CHECK needs one of DRAM_D2, DRAM_D4, DRAM_D1D8"
+#endif
+
+/*
+ * Check the SoM ordering code against this bootloader's DRAM variant, before
+ * any EEPROM write or DRAM training. Over SDP (every flash) a mismatch halts,
+ * so a wrong bootloader never reaches the eMMC; on an eMMC boot it only warns,
+ * since halting would leave the unit unbootable (a wrong code, not a wrong
+ * bootloader). Reads only.
+ */
+static void shield_som_dram_check(void)
+{
+	unsigned char fields[SHIELD_SOM_OPT_NUM][SHIELD_SOM_OPT_SIZE];
+	char opts[SHIELD_SOM_OPTS_MAX];
+	char code[SHIELD_SOM_CODE_MAX];
+	const char *mine = shield_dram_name(SHIELD_THIS_DRAM);
+	enum shield_dram want;
+	int sdp = is_usb_boot();
+	int ret;
+
+	ret = cl_eeprom_read_som_options_spl(&fields[0][0]);
+	if (ret) {
+		printf("Shield SoM: ordering code unreadable (i2c %d); DRAM size not checked\n",
+		       ret);
+		return;
+	}
+
+	shield_som_join(opts, fields);
+	want = shield_som_dram_of(opts, code);
+
+	switch (shield_som_decide(SHIELD_THIS_DRAM, want, sdp)) {
+	case SHIELD_SOM_MATCH:
+		printf("Shield SoM: %s: DRAM %s matches this %s bootloader\n",
+		       opts, code, mine);
+		break;
+	case SHIELD_SOM_MISMATCH_HALT:
+		printf("Shield SoM: wrong bootloader: SoM %s needs the %s bootloader (kform-shield-v1r5-%s-bootloader.img); this is %s. Halted before DRAM init.\n",
+		       opts, shield_dram_name(want), shield_dram_name(want), mine);
+		hang();
+		break;
+	case SHIELD_SOM_MISMATCH_CONTINUE:
+		printf("Shield SoM: wrong bootloader: SoM %s needs the %s bootloader (kform-shield-v1r5-%s-bootloader.img); this is %s. Continuing (eMMC boot).\n",
+		       opts, shield_dram_name(want), shield_dram_name(want), mine);
+		break;
+	default:
+		printf("Shield SoM: %s: no DRAM code; DRAM size not checked\n", opts);
+		break;
+	}
+}
+#endif /* CONFIG_SHIELD_SOM_DRAM_CHECK */
+
 void board_init_f(ulong dummy)
 {
 	struct udevice *dev;
@@ -311,6 +373,10 @@ void board_init_f(ulong dummy)
 	enable_tzc380();
 
 	power_init_board();
+
+#ifdef CONFIG_SHIELD_SOM_DRAM_CHECK
+	shield_som_dram_check();
+#endif
 
 	/* DDR initialization */
 	spl_dram_init();

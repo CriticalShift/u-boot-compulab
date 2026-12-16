@@ -222,4 +222,40 @@ int cl_eeprom_buffer_read(uint offset, uchar *buf, int len) {
 	return cl_eeprom_read(offset, buf, len);
 }
 
+#ifdef CONFIG_SHIELD_SOM_DRAM_CHECK
+/*
+ * Shield: read the SoM's CompuLab ordering code (five 16 byte option fields,
+ * chip 0x50, offset 144) so the SPL can check its DRAM variant before
+ * training. Read only; it probes chip 0x50 into its own local device and does
+ * not touch g_dev or working_eeprom, so the 0x51 DDR record path is unchanged.
+ */
+#define SOM_OPTIONS_CHIP	0x50
+#define SOM_OPTIONS_OFFSET	144
+#define SOM_OPTIONS_SIZE	16
+#define SOM_OPTIONS_NUM		5
+
+int cl_eeprom_read_som_options_spl(unsigned char *buf)
+{
+	struct udevice *bus, *dev;
+	int ret, i;
+
+	ret = uclass_get_device_by_seq(UCLASS_I2C, CONFIG_SYS_I2C_EEPROM_BUS, &bus);
+	if (ret)
+		return ret;
+
+	ret = dm_i2c_probe(bus, SOM_OPTIONS_CHIP, 0, &dev);
+	if (ret)
+		return ret;
+
+	for (i = 0; i < SOM_OPTIONS_NUM; i++) {
+		ret = dm_i2c_read(dev, SOM_OPTIONS_OFFSET + SOM_OPTIONS_SIZE * i,
+				  buf + SOM_OPTIONS_SIZE * i, SOM_OPTIONS_SIZE);
+		if (ret)
+			return ret;
+	}
+
+	return 0;
+}
+#endif /* CONFIG_SHIELD_SOM_DRAM_CHECK */
+
 #endif

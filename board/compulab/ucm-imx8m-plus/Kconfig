@@ -49,6 +49,18 @@ config SHIELD_MAC
 	  any Ethernet probe, derive a blank one from the other, and put both
 	  in the env.
 
+config SHIELD_SOM_DRAM_CHECK
+	bool "Shield: SPL checks the SoM ordering code against this DRAM variant"
+	depends on SPL
+	default n
+	help
+	  Read the CompuLab ordering code from the SoM EEPROM (chip 0x50)
+	  before DRAM training and print it. When the code's DRAM size (D1, D2,
+	  D4, D8) is not this build's variant (d2, d4, d1d8) and the SPL was
+	  loaded over USB (SDP), halt before DRAM init, naming the right
+	  bootloader. On an eMMC boot a mismatch only warns. The check reads
+	  only.
+
 config SHIELD_UBUNTU
 	bool "Shield: Ubuntu boot policy (env in boot1, bootcount, extlinux address map)"
 	default n

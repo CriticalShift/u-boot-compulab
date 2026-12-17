@@ -458,7 +458,7 @@ static void shield_machine_id_late_init(void)
 	unsigned char in[SHIELD_MID_INPUT_MAX];
 	unsigned char digest[SHA256_SUM_LEN];
 	unsigned int words[4], slen = 0, n;
-	char hex[33], arg[48];
+	char hex[33], arg[SHIELD_MID_ARG_SIZE];
 	int i, ret = 0, present, have;
 
 	for (i = 0; i < 4 && !ret; i++) {
@@ -480,7 +480,11 @@ static void shield_machine_id_late_init(void)
 	n = shield_mid_input(uid, have ? sbuf : NULL, slen, in);
 	sha256_csum_wd(in, n, digest, CHUNKSZ_SHA256);
 	shield_mid_hex(digest, hex);
-	snprintf(arg, sizeof(arg), "systemd.machine_id=%s", hex);
+	if (shield_mid_arg(hex, arg, sizeof(arg)) < 0) {
+		env_set(SHIELD_MID_VAR, NULL);
+		puts("Shield: machine-id argument does not fit, left to the OS\n");
+		return;
+	}
 	env_set(SHIELD_MID_VAR, arg);
 	puts(have ? "Shield: machine-id from SoC UID and serial\n" :
 		    "Shield: machine-id from SoC UID only\n");

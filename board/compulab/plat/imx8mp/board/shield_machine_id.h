@@ -115,4 +115,30 @@ static inline void shield_mid_hex(const unsigned char digest[32], char out[33])
 	out[32] = 0;
 }
 
+#define SHIELD_MID_ARG_PREFIX	"systemd.machine_id="
+/* prefix + 32 hex + NUL */
+#define SHIELD_MID_ARG_SIZE	(sizeof(SHIELD_MID_ARG_PREFIX) + 32)
+
+/*
+ * "systemd.machine_id=<32 hex>" into out (size n). Returns the length, or -1
+ * when it does not fit whole: the caller then leaves the id to the OS, never a
+ * cut value (a cut id is rejected by systemd).
+ */
+static inline int shield_mid_arg(const char hex[33], char *out, unsigned int n)
+{
+	unsigned int i, p = 0;
+
+	if (n < SHIELD_MID_ARG_SIZE)
+		return -1;
+	for (i = 0; i < sizeof(SHIELD_MID_ARG_PREFIX) - 1; i++)
+		out[p++] = SHIELD_MID_ARG_PREFIX[i];
+	for (i = 0; i < 32; i++) {
+		if (!hex[i])
+			return -1;
+		out[p++] = hex[i];
+	}
+	out[p] = 0;
+	return p;
+}
+
 #endif /* SHIELD_MACHINE_ID_H */

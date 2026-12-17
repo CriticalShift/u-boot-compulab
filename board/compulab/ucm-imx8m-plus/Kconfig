@@ -49,6 +49,19 @@ config SHIELD_MAC
 	  any Ethernet probe, derive a blank one from the other, and put both
 	  in the env.
 
+config SHIELD_MACHINE_ID
+	bool "Shield Ubuntu: pass a per-unit systemd.machine_id from board_late_init"
+	depends on FS_FAT && EFI_PARTITION
+	select SHA256
+	default n
+	help
+	  On every boot, derive a machine-id from the SoC's 128-bit unique id and
+	  the manufacturer serial in the "serial" file of the GPT partition
+	  "cidata" (when there is one), and set the runtime env variable
+	  shield_machine_id_arg to "systemd.machine_id=<32 hex>" for the
+	  extlinux append line. Never saved. See shield_machine_id.h. Ubuntu
+	  only: configs/shield-ubuntu.config sets it, OpenWrt does not.
+
 config SHIELD_SOM_DRAM_CHECK
 	bool "Shield: SPL checks the SoM ordering code against this DRAM variant"
 	depends on SPL

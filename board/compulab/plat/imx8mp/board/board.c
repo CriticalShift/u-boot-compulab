@@ -43,6 +43,16 @@
 #include <net.h>
 #include "shield_mac.h"
 #endif
+#ifdef CONFIG_SHIELD_MACHINE_ID
+#include <blk.h>
+#include <fs.h>
+#include <fuse.h>
+#include <mapmem.h>
+#include <mmc.h>
+#include <part.h>
+#include <u-boot/sha256.h>
+#include "shield_machine_id.h"
+#endif
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -391,6 +401,92 @@ static void shield_mac_late_init(void)
 }
 #endif /* CONFIG_SHIELD_MAC */
 
+#ifdef CONFIG_SHIELD_MACHINE_ID
+#define SHIELD_MID_MMC_DEV	2
+#define SHIELD_MID_PART		"cidata"
+#define SHIELD_MID_FILE		"/serial"
+#define SHIELD_MID_VAR		"shield_machine_id_arg"
+
+/*
+ * Read the provisioned serial from the "serial" file on the GPT partition
+ * "cidata" (a FAT image written by shield-ubuntu-first-boot build-cidata).
+ * Returns 1 and sets *slen when a valid serial is in buf; 0 when there is none
+ * (*present says whether the file was there, so an invalid one is reported).
+ */
+static int shield_mid_read_serial(unsigned char *buf, unsigned int *slen,
+				  int *present)
+{
+	struct disk_partition info;
+	struct blk_desc *bd;
+	struct mmc *mmc;
+	loff_t actread = 0;
+	int part;
+
+	*present = 0;
+	mmc = find_mmc_device(SHIELD_MID_MMC_DEV);
+	if (!mmc || mmc_init(mmc))
+		return 0;
+	if (blk_select_hwpart_devnum(UCLASS_MMC, SHIELD_MID_MMC_DEV, 0))
+		return 0;
+	bd = mmc_get_blk_desc(mmc);
+	part = part_get_info_by_name(bd, SHIELD_MID_PART, &info);
+	if (part < 0)
+		return 0;
+	if (fs_set_blk_dev_with_part(bd, part))
+		return 0;
+	/* one byte more than a valid file, so a longer one is seen as invalid */
+	if (fs_read(SHIELD_MID_FILE, map_to_sysmem(buf), 0,
+		    SHIELD_MID_FILE_MAX + 1, &actread))
+		return 0;
+	*present = 1;
+	return shield_mid_serial_valid(buf, actread, slen);
+}
+
+/*
+ * Derive the machine-id and hand it to the OS as systemd.machine_id= in the
+ * runtime variable shield_machine_id_arg (extlinux appends it). Recomputed on
+ * every boot and never saved. On a failed fuse read or an all-zero UID the
+ * variable is cleared and the OS keeps its own id.
+ */
+static void shield_machine_id_late_init(void)
+{
+	static const struct { u32 bank, word; } uid_word[4] = {
+		{ 40, 1 }, { 40, 0 }, { 0, 3 }, { 0, 2 },
+	};
+	unsigned char sbuf[SHIELD_MID_FILE_MAX + 2];
+	unsigned char uid[SHIELD_MID_UID_LEN];
+	unsigned char in[SHIELD_MID_INPUT_MAX];
+	unsigned char digest[SHA256_SUM_LEN];
+	unsigned int words[4], slen = 0, n;
+	char hex[33], arg[48];
+	int i, ret = 0, present, have;
+
+	for (i = 0; i < 4 && !ret; i++) {
+		u32 val = 0;
+
+		ret = fuse_read(uid_word[i].bank, uid_word[i].word, &val);
+		words[i] = val;
+	}
+	if (ret || shield_mid_uid_zero(words)) {
+		env_set(SHIELD_MID_VAR, NULL);
+		puts("Shield: no SoC UID, machine-id left to the OS\n");
+		return;
+	}
+	shield_mid_uid_bytes(words, uid);
+
+	have = shield_mid_read_serial(sbuf, &slen, &present);
+	if (present && !have)
+		puts("Shield: cidata serial missing or invalid\n");
+	n = shield_mid_input(uid, have ? sbuf : NULL, slen, in);
+	sha256_csum_wd(in, n, digest, CHUNKSZ_SHA256);
+	shield_mid_hex(digest, hex);
+	snprintf(arg, sizeof(arg), "systemd.machine_id=%s", hex);
+	env_set(SHIELD_MID_VAR, arg);
+	puts(have ? "Shield: machine-id from SoC UID and serial\n" :
+		    "Shield: machine-id from SoC UID only\n");
+}
+#endif /* CONFIG_SHIELD_MACHINE_ID */
+
 int board_late_init(void)
 {
 #ifdef CONFIG_ENV_IS_IN_MMC
@@ -414,6 +510,10 @@ int board_late_init(void)
 
 #ifdef CONFIG_SHIELD_MAC
 	shield_mac_late_init();
+#endif
+
+#ifdef CONFIG_SHIELD_MACHINE_ID
+	shield_machine_id_late_init();
 #endif
 
 	do_pbb_restore();
